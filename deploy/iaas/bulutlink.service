@@ -1,0 +1,21 @@
+[Unit]
+Description=BulutLink FastAPI Application (YMH437 IaaS)
+After=network.target postgresql.service
+Requires=postgresql.service
+RequiresMountsFor=/mnt/storage
+
+[Service]
+Type=simple
+User=bulutlink
+Group=bulutlink
+WorkingDirectory=/opt/bulutlink
+EnvironmentFile=/etc/bulutlink/bulutlink.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/mountpoint -q /mnt/storage
+ExecStart=/opt/bulutlink/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+NoNewPrivileges=true
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bulutlink</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <a href="/" class="wordmark">bulutlink</a>
+        <span id="envBadge" class="env-tag env-local">yükleniyor</span>
+      </div>
+
+      <nav class="topbar-nav">
+        <a href="/docs" target="_blank" rel="noopener">API (/docs)</a>
+        <a href="/api/health" target="_blank" rel="noopener">Sağlık JSON</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Sistem / Altyapı Özet Şeridi -->
+    <section class="metrics-bar" aria-label="Sistem Durumu">
+      <div class="metric">
+        <span class="metric-label">Linkler</span>
+        <strong id="statLinks" class="metric-value">0</strong>
+        <span id="statProvider" class="metric-sub">—</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Tıklama</span>
+        <strong id="statClicks" class="metric-value">0</strong>
+        <span id="statUptime" class="metric-sub">—</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Depolama</span>
+        <strong id="statStorage" class="metric-value">0 dosya</strong>
+        <span id="statStorageDir" class="metric-sub mono">—</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Veritabanı / Sunucu</span>
+        <strong id="statDb" class="metric-value">—</strong>
+        <span id="statHost" class="metric-sub mono">—</span>
+      </div>
+    </section>
+
+    <!-- Link Kısaltma -->
+    <section class="panel-box">
+      <div class="section-head">
+        <h2>Link Kısalt</h2>
+      </div>
+
+      <form id="shortenForm" class="shorten-form">
+        <div class="field">
+          <label for="originalUrl">Hedef URL</label>
+          <input
+            id="originalUrl"
+            name="original_url"
+            type="text"
+            placeholder="https://www.ankara.edu.tr"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="customAlias">Özel kod <span class="opt">(opsiyonel)</span></label>
+          <input
+            id="customAlias"
+            name="custom_alias"
+            type="text"
+            placeholder="ankara-uni"
+            pattern="[A-Za-z0-9_-]{3,24}"
+            title="3-24 karakter, sadece harf, rakam, - ve _"
+          />
+        </div>
+
+        <div class="field">
+          <label for="linkTitle">Başlık <span class="opt">(opsiyonel)</span></label>
+          <input
+            id="linkTitle"
+            name="title"
+            type="text"
+            placeholder="Ankara Üni."
+            maxlength="120"
+          />
+        </div>
+
+        <div class="field field-action">
+          <button id="submitBtn" type="submit" class="btn btn-primary">Kısalt</button>
+        </div>
+      </form>
+
+      <div id="formError" class="error-box hidden" role="alert"></div>
+
+      <!-- Yeni Oluşturulan Sonuç -->
+      <div id="resultBox" class="result-strip hidden">
+        <div class="result-qr">
+          <img id="resultQrImg" alt="QR Kod" />
+          <a id="resultQrDownload" class="text-link" download>PNG indir</a>
+        </div>
+        <div class="result-info">
+          <div class="result-title" id="resultTitle"></div>
+          <div class="result-url-row">
+            <a id="resultShortUrl" href="#" target="_blank" rel="noopener" class="short-url mono"></a>
+            <button id="copyResultBtn" type="button" class="btn btn-outline btn-sm">Kopyala</button>
+            <button id="openResultAnalyticsBtn" type="button" class="btn btn-outline btn-sm">Analitik</button>
+          </div>
+          <div id="resultOriginalUrl" class="result-original"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Link Tablosu -->
+    <section class="panel-box">
+      <div class="table-toolbar">
+        <h2>Kayıtlı Linkler</h2>
+        <div class="toolbar-right">
+          <input id="searchInput" type="search" placeholder="Ara..." />
+          <button id="refreshBtn" type="button" class="btn btn-outline btn-sm">Yenile</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Kısa Kod</th>
+              <th>Hedef</th>
+              <th class="num">Tıklama</th>
+              <th>QR</th>
+              <th class="actions-col">İşlem</th>
+            </tr>
+          </thead>
+          <tbody id="linksTableBody">
+            <tr>
+              <td colspan="5" class="empty-cell">Yükleniyor...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- API Örneği -->
+    <section class="panel-box">
+      <div class="table-toolbar">
+        <h2>API Örneği</h2>
+        <button id="copyCurlBtn" type="button" class="btn btn-outline btn-sm">Kopyala</button>
+      </div>
+      <pre id="curlSnippet" class="code-block"></pre>
+    </section>
+  </main>
+
+  <!-- Analitik Modalı -->
+  <div id="analyticsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h2 id="modalTitle">Analitik</h2>
+          <p id="modalSubtitle" class="mono muted"></p>
+        </div>
+        <button id="closeModalBtn" type="button" class="btn btn-outline btn-sm">Kapat</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="an-summary">
+          <div class="an-kpis">
+            <div class="an-kpi">
+              <span>Toplam tıklama</span>
+              <strong id="anTotalClicks">0</strong>
+            </div>
+            <div class="an-kpi">
+              <span>Tekil IP</span>
+              <strong id="anUniqueVisitors">0</strong>
+            </div>
+            <div class="an-kpi">
+              <span>Oluşturulma</span>
+              <strong id="anCreatedAt">—</strong>
+            </div>
+          </div>
+          <div class="an-qr">
+            <img id="anQrImg" alt="QR Kod" />
+            <a id="anQrDownload" class="text-link" download>PNG indir</a>
+          </div>
+        </div>
+
+        <div class="an-grid">
+          <div class="an-block">
+            <h3>Son 7 gün</h3>
+            <div id="dailyChart" class="bar-chart"></div>
+          </div>
+          <div class="an-block">
+            <h3>Cihaz dağılımı</h3>
+            <div id="deviceList" class="device-list"></div>
+          </div>
+        </div>
+
+        <div class="an-block">
+          <h3>Son tıklamalar</h3>
+          <div class="table-wrap">
+            <table class="data-table compact">
+              <thead>
+                <tr>
+                  <th>Tarih</th>
+                  <th>Cihaz</th>
+                  <th>IP</th>
+                  <th>Referer</th>
+                </tr>
+              </thead>
+              <tbody id="recentClicksBody">
+                <tr><td colspan="4" class="empty-cell">Henüz tıklama yok.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

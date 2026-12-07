@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+storage/
+.pytest_cache/
+*.db
+*.sqlite3
+.DS_Store
+
+# Sunum hazırlama dosyaları
+/deploy/build_presentation.py
+/BulutLink-Sunum.pdf
+
+# Yerel test paketi
+/tests/
+/pytest.ini
