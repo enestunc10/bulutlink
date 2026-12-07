@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
@@ -32,6 +33,7 @@ class Settings:
     INSTANCE_SPEC: str = os.getenv("INSTANCE_SPEC", "Yerel Makine")
     BASE_URL: str = (os.getenv("BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "")
+    INVITE_TOKEN: str = os.getenv("INVITE_TOKEN", "")
     ON_RENDER: bool = os.getenv("RENDER") == "true"
     STORAGE_DIR: Path = _resolve_storage_dir()
 
@@ -50,6 +52,10 @@ class Settings:
         DATABASE_ENGINE: str = "SQLite"
 
     def validate_deployment(self) -> None:
+        if (self.INVITE_TOKEN or self.DEPLOYMENT_MODE in {"IaaS", "PaaS"}) and not re.fullmatch(
+            r"[A-Za-z0-9_+/-]{32,128}={0,2}", self.INVITE_TOKEN
+        ):
+            raise RuntimeError("INVITE_TOKEN sunucuda üretilmiş en az 32 karakterlik bir anahtar olmalıdır.")
         if self.DEPLOYMENT_MODE not in {"IaaS", "PaaS"}:
             return
         url = urlsplit(self.BASE_URL)

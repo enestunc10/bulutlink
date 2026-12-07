@@ -28,11 +28,11 @@ Azure hesabı için üniversite e-postasıyla [Azure for Students](https://azure
 |---|---|---|
 | Azure Virtual Machine | Ubuntu 24.04 LTS, x64, 2 GB veya daha fazla RAM | Nginx, Python 3.12 ve PostgreSQL aynı VM'de çalışır. Düşük trafikli sınıf demosu için başlangıç boyutudur. |
 | Azure Managed Disk | Ayrı, 16 GiB, Standard SSD veya Standard HDD | QR PNG dosyaları işletim sistemi diskinden ayrı bir veri diskine yazılır. |
-| Ağ | Genel IP ve Network Security Group | HTTP 80 genel erişim içindir. SSH 22 yalnızca kendi IP'nize açık olmalıdır. TLS kullanıyorsanız 443'ü de açın. |
+| Ağ | Genel IP, DNS adı ve Network Security Group | HTTPS 443 ziyaretçiler içindir. HTTP 80 sertifika doğrulaması ve HTTPS yönlendirmesi içindir. SSH 22'yi kendi IP'nize açın. |
 
 ### VM ve veri diski
 
-1. Azure Portal'da bir kaynak grubu açın. Ubuntu 24.04 LTS VM oluşturun, SSH açık anahtarınızı tanımlayın ve **Networking** ayarlarında giriş kurallarını düzenleyin. Sunum için VM'nin genel IP'sini veya ona bağlı DNS adını kaydedin.
+1. Azure Portal'da bir kaynak grubu açın. Ubuntu 24.04 LTS VM oluşturun, SSH açık anahtarınızı tanımlayın ve **Networking** ayarlarında giriş kurallarını düzenleyin. Genel IP kaynağında **DNS name label** ekleyin ve VM'nin tam DNS adını kaydedin. [Azure VM için DNS adı oluşturma](https://learn.microsoft.com/en-us/azure/virtual-machines/create-fqdn)
 2. VM'nin **Disks** ekranında **Create and attach a new disk** ile 16 GiB veri diski ekleyip LUN değerini not alın. SSH ile bağlandıktan sonra `lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,SERIAL` ile aygıtı doğrulayın. LUN eşlemesi için [Azure disk eşleme kılavuzuna](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/azure-to-guest-disk-mapping) bakın.
 3. Aşağıdaki örnek yalnızca yeni ve boş veri diski içindir. `/dev/disk/azure/scsi1/lun0` SCSI/LUN 0 örneğidir. NVMe veya farklı LUN için doğruladığınız disk yolunu kullanın.
 
@@ -52,46 +52,50 @@ Disk daha önce biçimlendirilmişse verilerini koruyun ve mevcut dosya sistemin
 
 ### Yazılım yığınını kurma
 
-Kaynak kodu VM'ye kopyalayın. ZIP kullanıyorsanız yerelden `scp BulutLink.zip azureuser@GENEL_IP:~/` ile gönderin. VM'de `python3 -m zipfile -e ~/BulutLink.zip ~/bulutlink` ile açıp çalışma dizinine geçin.
+Güncel kaynak kodu VM'ye kopyalayın. ZIP kullanıyorsanız yerelden `scp BulutLink.zip azureuser@GENEL_IP:~/` ile gönderin. VM'de `python3 -m zipfile -e ~/BulutLink.zip ~/bulutlink` ile açıp çalışma dizinine geçin. `VM_DNS_ADI` yerine Azure'daki tam DNS adını, `EPOSTA_ADRESI` yerine sertifika hesabı için e-posta adresinizi yazın.
 
 ```bash
 cd ~/bulutlink
-sudo env BASE_URL=http://GENEL_IP INSTANCE_SPEC="Ubuntu 24.04 LTS / 2 GiB RAM / 16 GiB Managed Disk" \
+sudo env BASE_URL=https://VM_DNS_ADI CERTBOT_EMAIL=EPOSTA_ADRESI \
+  INSTANCE_SPEC="Ubuntu 24.04 LTS / 2 GiB RAM / 16 GiB Managed Disk" \
   bash deploy/iaas/setup_ubuntu.sh
 systemctl is-active bulutlink nginx postgresql
-curl -fsS http://127.0.0.1/api/ready
 ```
 
-Kurucu Python sanal ortamını ve bağımlılıkları kurar, Nginx'i ters vekil olarak yapılandırır ve FastAPI'yi Uvicorn ile bir systemd servisi olarak başlatır. PostgreSQL yerel Unix soketi ve eş kullanıcı kimliğiyle çalışır. Kurulum ve servis başlangıcı `/mnt/storage` bağlanmış olmasına bağlıdır. Kurucu ilk çalıştırmada yönetim parolası üretir, tekrar çalıştırmada parolayı korur.
+Kurucu Python sanal ortamını ve bağımlılıkları kurar, Nginx'i ters vekil olarak yapılandırır ve FastAPI'yi Uvicorn ile bir systemd servisi olarak başlatır. `CERTBOT_EMAIL` verildiğinde Certbot, VM'nin alan adı için sertifika alır ve HTTP isteklerini HTTPS'ye yönlendirir. PostgreSQL yerel Unix soketi ve eş kullanıcı kimliğiyle çalışır. Kurulum ve servis başlangıcı `/mnt/storage` bağlanmış olmasına bağlıdır. Kurucu ilk çalıştırmada yönetim parolası ve davet anahtarı üretir, tekrar çalıştırmada ikisini de korur.
 
-Yönetim kullanıcısı `bulutlink`. Parolayı VM'de `sudo cat /etc/bulutlink/admin-password` ile görüntüleyin. Genel adres HTTP ise paneli yerel bir SSH tünelinden açın. QR ve kısa bağlantı ziyaretçileri doğrudan genel HTTP adresini kullanır.
+Yönetim kullanıcısı `bulutlink`. Parolayı VM'de `sudo cat /etc/bulutlink/admin-password`, davet anahtarını `sudo cat /etc/bulutlink/invite-token` ile görüntüleyin. Ekibe ve hocaya `https://VM_DNS_ADI/api/invite#DAVET_ANAHTARI` adresini özelden iletin.
+
+SSH tüneli, HTTPS kurulmadan önce yalnızca yerel erişim ve sorun giderme için kullanılabilir.
 
 ```powershell
 # Sunum bilgisayarında, tünel açıkken panel http://127.0.0.1:8080
 ssh -N -L 8080:127.0.0.1:8000 azureuser@GENEL_IP
 ```
 
-Alan adı ve geçerli TLS sertifikası kullanıyorsanız `BASE_URL` değerini `https://ALAN_ADI` olarak verin ve TLS'yi Nginx'te sonlandırın. Bu durumda panel doğrudan genel HTTPS adresinde açılır.
+Tünel açıkken davet bağlantısı `http://127.0.0.1:8080/api/invite#DAVET_ANAHTARI` biçimindedir.
 
 ## Bölüm 2 · PaaS — Render
 
 1. Kaynak kodunu bir GitHub deposunun **kök dizinine** ekleyin. `render.yaml`, `.python-version` ve `requirements.txt` deponun kökünde olmalı. Yerel veritabanını, `.env` dosyasını ve sanal ortamı yüklemeyin.
 2. Render Dashboard'da **New → Blueprint** seçeneğiyle depoyu bağlayın. Blueprint, ücretsiz Python web servisi ve aynı bölgedeki yönetilen PostgreSQL'i tanımlar. Hesapta mevcut ücretsiz PostgreSQL kullanılıyorsa Render'ın tek ücretsiz veritabanı sınırını kontrol edin.
 3. Render bağımlılıkları kurar, dinleme portunu sağlar ve `/api/ready` üzerinden sağlık kontrolü yapar. Uygulama `RENDER_EXTERNAL_URL` değerinden gerçek HTTPS adresini alır. Dashboard'daki adresi kopyalayın.
-4. **Environment** ekranındaki üretilmiş `ADMIN_PASSWORD` ile `bulutlink` kullanıcısı olarak giriş yapın. PostgreSQL bağlantısı Blueprint tarafından iç bağlantı adresiyle kurulur. Geçici QR dosyası kaybolursa QR, veritabanındaki bağlantıdan yeniden üretilir.
+4. **Environment** ekranındaki `INVITE_TOKEN` ile `https://RENDER_ADRESI/api/invite#DAVET_ANAHTARI` adresini oluşturun. Daveti açınca `bulutlink` kullanıcısı ve `ADMIN_PASSWORD` ile giriş yapın. Blueprint, `INVITE_TOKEN` değerini otomatik üretir. Blueprint'e bağlı olmayan mevcut bir serviste bu değişkeni **Environment** ekranından ekleyin. PostgreSQL bağlantısı Blueprint tarafından iç bağlantı adresiyle kurulur. Geçici QR dosyası kaybolursa QR, veritabanındaki bağlantıdan yeniden üretilir.
+
+Davet bağlantısını ve yönetim parolasını yalnızca panel erişimi vereceğiniz kişilerle paylaşın. Davet oturumu 8 saat geçerlidir. Aynı tarayıcı oturumunda QR ve kısa bağlantılar davetle açılır. QR demosu başka bir cihazda yapılacaksa önce daveti o cihazın tarayıcısında açın. Davet anahtarını değiştirip servisi yeniden başlattığınızda eski davet ve oturumlar geçersiz olur. Yeni bir anahtar için `python -c "import secrets; print(secrets.token_urlsafe(32))"` komutunu kullanabilirsiniz.
 
 Ücretsiz web servisi boşta uyuyabilir. Ücretsiz Render PostgreSQL oluşturulduktan 30 gün sonra sona erer. Sunum oturumunu bu süre içinde planlayın ve demo öncesi adresi açarak servisin hazır olduğunu doğrulayın. [Render ücretsiz plan sınırları](https://render.com/docs/free) · [Render Blueprint başvurusu](https://render.com/docs/blueprint-spec)
 
 ## Canlı sunum doğrulaması
 
-Kurulumdan sonra iki **farklı genel adrese** aşağıdaki komutları sunum bilgisayarından çalıştırın. Betik yönetim parolasını interaktif olarak ister. Önce hazırlık yanıtını ve ortamı denetler, ardından gerçek sunucudan `201`, PNG, `302 Location` ve tıklama sayısını alır. `--keep` kullanıldığında doğrulanan örnek bağlantı sunumda kalır.
+Kurulumdan sonra iki **farklı HTTPS adresi** için aşağıdaki komutları sunum bilgisayarından çalıştırın. Betik davet anahtarını ve yönetim parolasını interaktif olarak ister. Hazırlık yanıtını, davetsiz erişimin reddedildiğini ve davetli kullanımda `201`, PNG, `302 Location` ve tıklama sayısını doğrular. `--keep` kullanıldığında doğrulanan örnek bağlantı sunumda kalır.
 
 ```powershell
-python deploy/verify_demo.py http://GENEL_IP --mode IaaS --admin-url http://127.0.0.1:8080 --keep > iaas-evidence.json
+python deploy/verify_demo.py https://VM_DNS_ADI --mode IaaS --keep > iaas-evidence.json
 python deploy/verify_demo.py https://RENDER_ADRESI --mode PaaS --keep > paas-evidence.json
 ```
 
-IaaS HTTPS ise genel adresi `https://ALAN_ADI` ile değiştirin ve `--admin-url` seçeneğini kaldırın. Ortam başına JSON'daki `public_url`, `public_demo_url` ve `observed` değerlerini sunuma alın. IaaS için Azure VM boyutu ve ek disk kanıtı olarak `findmnt /mnt/storage` ile `df -h /mnt/storage` çıktısını ekleyin. PaaS için Render'ın başarılı dağıtım kaydını gösterin. Yönetim parolasını ve PostgreSQL bağlantı dizesini sunuma almayın.
+Ortam başına JSON'daki `public_url`, `public_demo_url` ve `observed` değerlerini sunuma alın. `public_demo_url` davet oturumu gerektiren örnek kısa adresi gösterir. IaaS için Azure VM boyutu ve ek disk kanıtı olarak `findmnt /mnt/storage` ile `df -h /mnt/storage` çıktısını ekleyin. PaaS için Render'ın başarılı dağıtım kaydını gösterin. Davet bağlantısını, yönetim parolasını ve PostgreSQL bağlantı dizesini sunuma almayın.
 
 PDF'yi canlı kanıtlarla yeniden oluşturmak için VM'den alınan disk çıktısını `iaas-disk.txt` dosyasına kısaca kaydedin. Sunum bilgisayarında DejaVu Sans yazı tipini ve ReportLab'i kullanın.
 

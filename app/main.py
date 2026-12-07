@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import hmac
 from pathlib import Path
 import platform
 import secrets
@@ -7,7 +8,7 @@ import time
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, text, update
@@ -38,6 +39,10 @@ START_TIME = time.time()
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 admin_auth = HTTPBasic(auto_error=False)
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+INVITE_PATH = "/api/invite"
+INVITE_COOKIE = "bulutlink_invite"
+INVITE_SESSION_SECONDS = 8 * 60 * 60
+NO_STORE = {"Cache-Control": "no-store"}
 
 
 @asynccontextmanager
@@ -68,18 +73,81 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
+def _secure_access(request: Request) -> bool:
+    return request.url.scheme == "https" or settings.ON_RENDER or (
+        request.url.hostname in LOOPBACK_HOSTS
+        and request.client is not None
+        and request.client.host in LOOPBACK_HOSTS
+    )
+
+
+def _invite_signature(expiry: str) -> str:
+    message = f"bulutlink-invite-session:{expiry}".encode()
+    return hmac.digest(settings.INVITE_TOKEN.encode(), message, "sha256").hex()
+
+
+def _has_invite_session(request: Request) -> bool:
+    expiry, _, signature = request.cookies.get(INVITE_COOKIE, "").partition(".")
+    return (
+        len(expiry) <= 12 and expiry.isascii() and expiry.isdecimal()
+        and int(expiry) > time.time() and signature.isascii()
+        and hmac.compare_digest(signature, _invite_signature(expiry))
+    )
+
+
+@app.middleware("http")
+async def restrict_app(request: Request, call_next):
+    path = request.scope["path"]
+    if not settings.INVITE_TOKEN or path in {INVITE_PATH, "/api/ready"}:
+        return await call_next(request)
+    if not _secure_access(request) or not _has_invite_session(request):
+        return Response(status_code=404, headers=NO_STORE)
+    response = await call_next(request)
+    response.headers.update(NO_STORE)
+    return response
+
+
+@app.get(INVITE_PATH, include_in_schema=False)
+def invite_page(request: Request):
+    if not settings.INVITE_TOKEN or not _secure_access(request):
+        return Response(status_code=404, headers=NO_STORE)
+    return FileResponse(
+        STATIC_DIR / "invite.html",
+        headers={
+            **NO_STORE,
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": (
+                "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; "
+                "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+            ),
+        },
+    )
+
+
+@app.post(INVITE_PATH, include_in_schema=False)
+def accept_invite(request: Request):
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if not (
+        settings.INVITE_TOKEN and _secure_access(request) and scheme.lower() == "bearer"
+        and token.isascii() and hmac.compare_digest(token, settings.INVITE_TOKEN)
+    ):
+        return Response(status_code=404, headers=NO_STORE)
+    expiry = str(int(time.time()) + INVITE_SESSION_SECONDS)
+    response = Response(status_code=204, headers=NO_STORE)
+    response.set_cookie(
+        INVITE_COOKIE, f"{expiry}.{_invite_signature(expiry)}", max_age=INVITE_SESSION_SECONDS,
+        secure=request.url.scheme == "https" or settings.ON_RENDER, httponly=True, samesite="lax",
+    )
+    return response
+
+
 def require_admin(
     request: Request,
     credentials: HTTPBasicCredentials | None = Depends(admin_auth),
 ) -> None:
     if not settings.ADMIN_PASSWORD:
         return
-    using_ssh_tunnel = (
-        request.url.hostname in LOOPBACK_HOSTS
-        and request.client is not None
-        and request.client.host in LOOPBACK_HOSTS
-    )
-    if request.url.scheme != "https" and not settings.ON_RENDER and not using_ssh_tunnel:
+    if not _secure_access(request):
         raise HTTPException(status_code=403, detail="Yönetim için HTTPS veya SSH tüneli kullanın.")
     if credentials and (
         secrets.compare_digest(credentials.username, "bulutlink")

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BulutLink daveti</title>
+</head>
+<body>
+  <main>
+    <h1>BulutLink</h1>
+    <p id="status" role="status">BulutLink'i açmak için davet bağlantısının tamamını kullanın.</p>
+    <noscript>Davet bağlantısını açmak için JavaScript'i etkinleştirin.</noscript>
+  </main>
+  <script>
+    async function acceptInvite() {
+      const token = window.location.hash.slice(1);
+      if (!token) return;
+      window.history.replaceState(null, "", window.location.pathname);
+      const status = document.getElementById("status");
+      status.textContent = "Davet bağlantısı doğrulanıyor…";
+      try {
+        const response = await fetch(window.location.pathname, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (response.status === 204) {
+          window.location.replace("/");
+          return;
+        }
+        status.textContent = "Bu davet bağlantısı geçersiz. Güncel bağlantıyı isteyin.";
+      } catch {
+        status.textContent = "Bağlantı kurulamadı. Davet bağlantısını yeniden açın.";
+      }
+    }
+    acceptInvite();
+  </script>
+</body>
+</html>
