@@ -94,7 +94,7 @@ async function copyText(text) {
 
 function updateCurlSnippet() {
   const origin = window.location.origin;
-  els.curlSnippet.textContent = `curl -X POST "${origin}/api/links" \\
+  els.curlSnippet.textContent = `curl -u bulutlink -X POST "${origin}/api/links" \\
   -H "Content-Type: application/json" \\
   -d '{"original_url": "https://www.ankara.edu.tr", "title": "Ankara Üniversitesi"}'`;
 }

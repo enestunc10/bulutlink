@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-import hmac
 from pathlib import Path
 import platform
 import secrets
@@ -8,7 +7,7 @@ import time
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, text, update
@@ -16,7 +15,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.database import get_db, init_db
+from app.database import SessionLocal, get_db, init_db
 from app.models import ClickEvent, ShortURL
 from app.schemas import (
     ClickEventResponse,
@@ -24,11 +23,14 @@ from app.schemas import (
     LinkAnalyticsResponse,
     ShortenRequest,
     ShortURLResponse,
+    WelcomeResponse,
 )
 from app.services import (
+    EXAMPLE_CODE,
     RESERVED_CODES,
     build_analytics,
     classify_device,
+    ensure_example_link,
     generate_qr_image,
     generate_short_code,
     get_storage_metrics,
@@ -39,10 +41,6 @@ START_TIME = time.time()
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 admin_auth = HTTPBasic(auto_error=False)
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
-INVITE_PATH = "/api/invite"
-INVITE_COOKIE = "bulutlink_invite"
-INVITE_SESSION_SECONDS = 8 * 60 * 60
-NO_STORE = {"Cache-Control": "no-store"}
 
 
 @asynccontextmanager
@@ -50,6 +48,8 @@ async def lifespan(_: FastAPI):
     settings.validate_deployment()
     init_db()
     settings.STORAGE_DIR.mkdir(parents=True, exist_ok=True)
+    with SessionLocal() as db:
+        ensure_example_link(db)
     yield
 
 
@@ -79,66 +79,6 @@ def _secure_access(request: Request) -> bool:
         and request.client is not None
         and request.client.host in LOOPBACK_HOSTS
     )
-
-
-def _invite_signature(expiry: str) -> str:
-    message = f"bulutlink-invite-session:{expiry}".encode()
-    return hmac.digest(settings.INVITE_TOKEN.encode(), message, "sha256").hex()
-
-
-def _has_invite_session(request: Request) -> bool:
-    expiry, _, signature = request.cookies.get(INVITE_COOKIE, "").partition(".")
-    return (
-        len(expiry) <= 12 and expiry.isascii() and expiry.isdecimal()
-        and int(expiry) > time.time() and signature.isascii()
-        and hmac.compare_digest(signature, _invite_signature(expiry))
-    )
-
-
-@app.middleware("http")
-async def restrict_app(request: Request, call_next):
-    path = request.scope["path"]
-    if not settings.INVITE_TOKEN or path in {INVITE_PATH, "/api/ready"}:
-        return await call_next(request)
-    if not _secure_access(request) or not _has_invite_session(request):
-        return Response(status_code=404, headers=NO_STORE)
-    response = await call_next(request)
-    response.headers.update(NO_STORE)
-    return response
-
-
-@app.get(INVITE_PATH, include_in_schema=False)
-def invite_page(request: Request):
-    if not settings.INVITE_TOKEN or not _secure_access(request):
-        return Response(status_code=404, headers=NO_STORE)
-    return FileResponse(
-        STATIC_DIR / "invite.html",
-        headers={
-            **NO_STORE,
-            "Referrer-Policy": "no-referrer",
-            "Content-Security-Policy": (
-                "default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; "
-                "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-            ),
-        },
-    )
-
-
-@app.post(INVITE_PATH, include_in_schema=False)
-def accept_invite(request: Request):
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if not (
-        settings.INVITE_TOKEN and _secure_access(request) and scheme.lower() == "bearer"
-        and token.isascii() and hmac.compare_digest(token, settings.INVITE_TOKEN)
-    ):
-        return Response(status_code=404, headers=NO_STORE)
-    expiry = str(int(time.time()) + INVITE_SESSION_SECONDS)
-    response = Response(status_code=204, headers=NO_STORE)
-    response.set_cookie(
-        INVITE_COOKIE, f"{expiry}.{_invite_signature(expiry)}", max_age=INVITE_SESSION_SECONDS,
-        secure=request.url.scheme == "https" or settings.ON_RENDER, httponly=True, samesite="lax",
-    )
-    return response
 
 
 def require_admin(
@@ -185,12 +125,24 @@ def _to_response(item: ShortURL, base_url: str) -> ShortURLResponse:
     )
 
 
-@app.get("/", include_in_schema=False, dependencies=[Depends(require_admin)])
-def serve_index():
-    index_file = STATIC_DIR / "index.html"
-    if index_file.exists():
-        return FileResponse(index_file)
-    return {"message": "BulutLink API çalışıyor. Dokümantasyon için /docs adresini ziyaret edin."}
+@app.get("/", include_in_schema=False)
+def serve_home():
+    return FileResponse(STATIC_DIR / "home.html")
+
+
+@app.get("/panel", include_in_schema=False, dependencies=[Depends(require_admin)])
+def serve_panel():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/welcome", response_model=WelcomeResponse, tags=["Sistem"])
+def welcome(request: Request, db: Session = Depends(get_db)):
+    example = db.query(ShortURL).filter(ShortURL.short_code == EXAMPLE_CODE).first()
+    return WelcomeResponse(
+        deployment_mode=settings.DEPLOYMENT_MODE,
+        cloud_provider=settings.CLOUD_PROVIDER,
+        example=_to_response(example, _base_url(request)) if example else None,
+    )
 
 
 @app.get("/api/ready", tags=["Sistem"])

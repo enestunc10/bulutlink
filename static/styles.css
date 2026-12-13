@@ -700,6 +700,147 @@ input:focus {
   z-index: 60;
 }
 
+/* Karşılama sayfası: örnek kısa link bir yön tabelası gibi çizilir */
+.home {
+  padding-top: 16px;
+}
+
+.home-title,
+.sign {
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+.home-title {
+  max-width: 17em;
+  margin-bottom: 28px;
+  font-size: clamp(28px, 4.4vw, 44px);
+  font-weight: 600;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.sign {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 20px 30px;
+  padding: 38px 48px 38px 38px;
+  border-radius: 20px;
+  background: var(--sign-bg);
+  color: var(--sign-ink);
+  box-shadow: inset 0 0 0 9px var(--sign-bg), inset 0 0 0 13px var(--sign-ink);
+}
+
+.sign-iaas {
+  --sign-bg: #f7b500;
+  --sign-ink: #161615;
+}
+
+.sign-paas {
+  --sign-bg: #0b6b3a;
+  --sign-ink: #ffffff;
+}
+
+.sign-local {
+  --sign-bg: #0f4c81;
+  --sign-ink: #ffffff;
+}
+
+.sign-qr {
+  width: min(44vh, 330px);
+  aspect-ratio: 1;
+  display: block;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.sign-way {
+  min-width: 0;
+}
+
+.sign-code {
+  color: inherit;
+  font-size: clamp(44px, 5.6vw, 66px);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sign-code:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 4px;
+  text-underline-offset: 8px;
+}
+
+.sign-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: clamp(18px, 2.2vw, 24px);
+  overflow-wrap: anywhere;
+}
+
+.sign-target svg {
+  flex: none;
+  width: 1.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+.sign-hint {
+  margin-top: 26px;
+  font-size: 17px;
+}
+
+.sign-count {
+  font-size: 22px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.sign-count strong {
+  display: block;
+  font-size: clamp(64px, 8vw, 100px);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sign-bump {
+  animation: sign-bump 0.45s ease-out;
+}
+
+@keyframes sign-bump {
+  40% {
+    transform: scale(1.18);
+  }
+}
+
+.home-where {
+  max-width: 62ch;
+  margin-top: 22px;
+  font-size: 16px;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 3px;
+}
+
+.sign a:focus-visible {
+  outline-color: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-bump {
+    animation: none;
+  }
+}
+
 /* Responsive */
 @media (max-width: 860px) {
   .metrics-bar {
@@ -713,6 +854,32 @@ input:focus {
   }
   .an-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1000px) {
+  .sign {
+    grid-template-columns: auto 1fr;
+  }
+  .sign-qr {
+    grid-row: span 2;
+  }
+  .sign-count {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .sign {
+    grid-template-columns: 1fr;
+    padding: 34px;
+  }
+  .sign-qr {
+    grid-row: auto;
+    order: 3;
+    width: min(100%, 260px);
   }
 }
 

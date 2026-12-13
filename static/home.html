@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bulutlink</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <a href="/" class="wordmark">bulutlink</a>
+        <span id="envBadge" class="env-tag env-local">yükleniyor</span>
+      </div>
+      <a href="/panel" class="btn btn-primary btn-sm">Yönetim paneli</a>
+    </div>
+  </header>
+
+  <main class="container home">
+    <h1 class="home-title">Uzun linki kısalt, QR'ını al, kaç kişi tıklamış gör.</h1>
+
+    <!-- Örnek kısa link: yön tabelası -->
+    <section id="sign" class="sign hidden" aria-label="Örnek kısa link">
+      <img id="exampleQr" class="sign-qr" alt="Örnek kısa linkin QR kodu" />
+      <div class="sign-way">
+        <a id="exampleLink" class="sign-code" target="_blank" rel="noopener"></a>
+        <p class="sign-target">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7" /></svg>
+          <span id="exampleTarget"></span>
+        </p>
+        <p class="sign-hint">Telefonunla okut, sayı burada artsın.</p>
+      </div>
+      <p class="sign-count">
+        <strong id="exampleClicks" aria-live="polite">0</strong>
+        tıklama
+      </p>
+    </section>
+
+    <p id="exampleMissing" class="home-where hidden">
+      Örnek link silinmiş. Panelden <code>ankara</code> koduyla yeni bir link oluşturunca burada görünür.
+    </p>
+
+    <p id="whereText" class="home-where"></p>
+  </main>
+
+  <script src="/static/home.js"></script>
+</body>
+</html>
