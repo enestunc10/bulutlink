@@ -30,9 +30,8 @@ class Settings:
     DEPLOYMENT_MODE: str = os.getenv("DEPLOYMENT_MODE", "Local")  # IaaS | PaaS | Local
     CLOUD_PROVIDER: str = os.getenv("CLOUD_PROVIDER", "Yerel Geliştirme")
     INSTANCE_SPEC: str = os.getenv("INSTANCE_SPEC", "Yerel Makine")
-    BASE_URL: str = (os.getenv("BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+    BASE_URL: str = os.getenv("BASE_URL", "").strip().rstrip("/")
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "")
-    ON_RENDER: bool = os.getenv("RENDER") == "true"
     STORAGE_DIR: Path = _resolve_storage_dir()
 
     _raw_db_url: str = os.getenv("DATABASE_URL", "").strip()
