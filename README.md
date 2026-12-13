@@ -1,6 +1,9 @@
 # BulutLink
 
-YMH437 Bulut Bilişim, 2026–2027 güz dönemi. BulutLink bir URL'yi kısaltır, paylaşılabilir bir QR kodu üretir ve yönlendirme tıklamalarını sayar. Aynı FastAPI uygulaması iki modelle yayımlanır: IaaS için Microsoft Azure sanal sunucusu, PaaS için Render.
+YMH437 Bulut Bilişim, 2026–2027 güz dönemi. BulutLink bir URL'yi kısaltır, paylaşılabilir bir QR kodu üretir ve yönlendirme tıklamalarını sayar. Aynı FastAPI uygulaması Azure'da iki modelle yayımlanır: IaaS için sanal sunucu, PaaS için App Service.
+
+- IaaS: https://bulutlink.austriaeast.cloudapp.azure.com
+- PaaS: https://bulutlink.azurewebsites.net
 
 | Adres | Kim açabilir | Ne yapar |
 |---|---|---|
@@ -21,23 +24,23 @@ python -m venv .venv
 
 Tarayıcıda http://127.0.0.1:8000 adresini açın. Yerelde SQLite ve `storage/qr` dizini kullanılır, `ADMIN_PASSWORD` boşsa panel parola istemez. İsteğe bağlı ayarlar `.env.example` dosyasındadır.
 
-## Bölüm 1 · IaaS — Microsoft Azure
+## Bölüm 1 · IaaS — Azure sanal sunucusu
 
 | Kaynak | Seçim | Neden |
 |---|---|---|
-| Sanal sunucu | Ubuntu 24.04 LTS, x64, 2 GiB RAM | Uygulama, PostgreSQL ve Nginx birlikte yaklaşık 110 MB bellek kullanıyor. Kalan bellek işletim sistemine, paket kurulumlarına ve güncellemelere yeter. |
+| Sanal sunucu | `Standard_B2ats_v2`: Ubuntu 24.04 LTS, 2 vCPU, 1 GiB RAM | Uygulama 64 MB, PostgreSQL 47 MB, Nginx 3 MB bellek kullanıyor. İşletim sistemiyle birlikte 1 GiB'ın yarısından azı doluyor. Yetmezse `az vm resize` ile daha büyük boyuta geçilir. |
 | Veri diski | Ayrı 16 GiB Standard SSD | QR dosyaları işletim sistemi diskinden ayrı durur. Sunucu yeniden kurulsa da disk korunur. |
 | Ağ | Genel IP, DNS adı, ağ güvenlik grubu | 80 ve 443 herkese, SSH 22 yalnızca yönetim yapılan IP adresine açıktır. |
 
 ### 1. Sunucuyu ve diski oluşturma
 
-[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) kurulu bilgisayarda çalıştırın. `BOLGE`, öğrenci aboneliğinin izin verdiği bölgelerden biri olmalıdır. `DNS_ADI` bölge içinde benzersiz bir addır.
+[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) kurulu bilgisayarda çalıştırın. Öğrenci aboneliği yalnızca birkaç bölgeye izin verir, izinli bölgeler Azure Portal'da **Policy → Assignments → Allowed resource deployment regions** altında yazar. `DNS_ADI` bölge içinde benzersiz bir addır.
 
 ```bash
 az login
 az group create --name bulutlink-rg --location BOLGE
 az vm create --resource-group bulutlink-rg --name bulutlink-vm \
-  --image Ubuntu2404 --size Standard_B1ms \
+  --image Ubuntu2404 --size Standard_B2ats_v2 \
   --admin-username azureuser --ssh-key-values ANAHTAR.pub \
   --public-ip-sku Standard --public-ip-address-dns-name DNS_ADI \
   --data-disk-sizes-gb 16 --storage-sku os=StandardSSD_LRS 0=StandardSSD_LRS \
@@ -87,31 +90,46 @@ Parolayı sunucuda `sudo cat /etc/bulutlink/admin-password` ile görebilirsiniz.
 
 Sunumdan sonra `az group delete --name bulutlink-rg` komutu sunucuyu, diski ve IP adresini birlikte siler.
 
-## Bölüm 2 · PaaS — Render
+## Bölüm 2 · PaaS — Azure App Service
 
-1. [Render](https://dashboard.render.com) hesabına GitHub ile girin.
-2. **New → Blueprint** ile bu depoyu seçin. `render.yaml` dosyası ücretsiz Python web servisini ve yönetilen PostgreSQL'i Frankfurt bölgesinde tanımlar.
-3. **Apply** deyin. Render paketleri kurar, uygulamayı başlatır, HTTPS adresini verir ve `/api/ready` ile sağlığını izler.
-4. Yönetim parolası servisin **Environment** ekranındaki `ADMIN_PASSWORD` değeridir. Render bunu kendisi üretir.
+Azure CLI ile oturum açılmış bilgisayarda (Windows'ta Git Bash ile) tek komut:
 
-Ücretsiz web servisi 15 dakika istek almazsa uyur, ilk istekte uyanması bir dakikayı bulabilir. Ücretsiz PostgreSQL oluşturulduktan 30 gün sonra sona erer. QR dosyası geçici diskte durur, kaybolursa veritabanındaki linkten yeniden üretilir. [Ücretsiz plan sınırları](https://render.com/docs/free)
+```bash
+APP_NAME=bulutlink bash deploy/paas/setup_appservice.sh
+```
+
+Uygulamanın adresi `https://APP_NAME.azurewebsites.net` olur. Betik sırasıyla şunları yapar:
+
+1. Yönetilen PostgreSQL sunucusunu ve veritabanını açar. Kurulum, yama ve yedekleme Azure'dadır.
+2. Python 3.12 ortamı hazır gelen bir web uygulaması oluşturur. HTTPS adresi ve sertifikası da hazırdır.
+3. Uygulama ayarlarını girer, yönetim parolasını üretir.
+4. Bu deponun adresini verir. Platform kodu GitHub'dan alır, `requirements.txt` paketlerini kurar ve uygulamayı başlatır.
+
+Parola Azure Portal'da uygulamanın **Environment variables** ekranındaki `ADMIN_PASSWORD` değeridir. QR dosyaları platformun kalıcı `/home` klasöründe durur. Kod değiştiğinde:
+
+```bash
+az webapp deployment source sync --resource-group bulutlink-paas-rg --name bulutlink
+```
+
+Ücretsiz F1 planı 20 dakika istek almayan uygulamayı uyutur, ilk istekte uyanması bir dakikayı bulabilir. Sunumdan sonra `az group delete --name bulutlink-paas-rg` komutu uygulamayı ve veritabanını birlikte siler.
 
 ## Sunumdan önce kontrol
 
-Parola istemeden iki ortamın da çalıştığını doğrular. Render'ı da uyandırır.
+Parola istemeden iki ortamın da çalıştığını doğrular, uyuyan PaaS uygulamasını da uyandırır.
 
 ```powershell
-python deploy/verify_demo.py https://AZURE_ADRESI --mode IaaS
-python deploy/verify_demo.py https://RENDER_ADRESI --mode PaaS
+python deploy/verify_demo.py https://bulutlink.austriaeast.cloudapp.azure.com --mode IaaS
+python deploy/verify_demo.py https://bulutlink.azurewebsites.net --mode PaaS
 ```
 
 Betik hazırlık yanıtını, QR görselini, `302` yönlendirmesini ve tıklama sayısının arttığını denetler. Paneli de denemek için `--admin` ekleyin, parolayı sorar.
 
 ## Sunumda karşılaştırılacak sorumluluklar
 
-| Süreç | IaaS · Azure VM | PaaS · Render |
+| Süreç | IaaS · Azure sanal sunucusu | PaaS · Azure App Service |
 |---|---|---|
-| Kurulum | Ekip Ubuntu'yu seçer, Python, Nginx ve PostgreSQL'i kurar. | Ekip Python sürümünü ve paketleri bildirir. Render çalışma ortamını ve ağ yönlendirmesini sağlar. |
-| Dağıtım | Ekip kodu SSH ile sunucuya alır, kurulum betiğini çalıştırır. | Render kodu GitHub'dan alır, kurar ve sağlık kontrolüyle yayına geçirir. |
-| Bakım | Ekip işletim sistemi yamalarını, servisleri ve diski yönetir. | Render altyapıyı ve PostgreSQL'i işletir. Ekip kodu, parolayı ve plan sınırlarını yönetir. |
-| Veri | PostgreSQL sunucunun içinde, QR dosyaları ayrı diskte durur. | PostgreSQL yönetilen hizmettir. QR dosyası geçicidir, gerektiğinde yeniden üretilir. |
+| Kurulum | Ekip Ubuntu'yu seçer, Python, Nginx ve PostgreSQL'i kurar. | Ekip Python sürümünü seçer. Çalışma ortamı, web sunucusu ve PostgreSQL hazır gelir. |
+| Depolama | Ekip diski ekler, biçimlendirir ve bağlar. | Kalıcı `/home` klasörü hazır gelir. |
+| HTTPS | Ekip Nginx'i ayarlar, Certbot ile sertifika alır. | Adres ve sertifika platformdan gelir. |
+| Dağıtım | Ekip SSH ile bağlanır, kodu çeker ve kurulum betiğini çalıştırır. | Platform kodu GitHub'dan alır, paketleri kurar ve başlatır. |
+| Bakım | Ekip işletim sistemi yamalarını, servisleri, yedekleri ve diski yönetir. | Azure sunucuyu ve PostgreSQL'i yönetir. Ekip kodu, ayarları ve parolayı yönetir. |

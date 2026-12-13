@@ -74,7 +74,7 @@ if STATIC_DIR.exists():
 
 
 def _secure_access(request: Request) -> bool:
-    return request.url.scheme == "https" or settings.ON_RENDER or (
+    return request.url.scheme == "https" or (
         request.url.hostname in LOOPBACK_HOSTS
         and request.client is not None
         and request.client.host in LOOPBACK_HOSTS
