@@ -22,8 +22,14 @@ RESERVED_CODES = {
     "qr",
     "static",
     "health",
+    "panel",
     "favicon.ico",
 }
+
+# Public example shown on the welcome page
+EXAMPLE_CODE = "ankara"
+EXAMPLE_URL = "https://www.ankara.edu.tr"
+EXAMPLE_TITLE = "Ankara Üniversitesi"
 
 
 def normalize_url(raw_url: str) -> str:
@@ -82,6 +88,23 @@ def generate_qr_image(short_url: str, filename: str) -> Path:
             temporary.close()
             staged.unlink(missing_ok=True)
     return target
+
+
+def ensure_example_link(db: Session) -> None:
+    """Keep the welcome page example ready at startup without touching an existing link."""
+    item = db.query(ShortURL).filter(ShortURL.short_code == EXAMPLE_CODE).first()
+    if item is None:
+        item = ShortURL(
+            short_code=EXAMPLE_CODE,
+            original_url=EXAMPLE_URL,
+            title=EXAMPLE_TITLE,
+            qr_filename=f"{EXAMPLE_CODE}.png",
+        )
+        db.add(item)
+        db.commit()
+    if settings.BASE_URL:
+        # The public address may have changed since the PNG was written (http -> https).
+        generate_qr_image(f"{settings.BASE_URL}/{EXAMPLE_CODE}", item.qr_filename)
 
 
 def classify_device(user_agent: str | None) -> str:

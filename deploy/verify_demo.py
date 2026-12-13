@@ -1,13 +1,11 @@
-"""Verify an actual BulutLink instance over HTTP and print presentation evidence."""
+"""Verify a running BulutLink instance over HTTP and print presentation evidence as JSON."""
 
 import argparse
 import base64
 from datetime import datetime, timezone
 from getpass import getpass
-from http.cookies import SimpleCookie
 import json
 import secrets
-import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -23,7 +21,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(origin, path, expected, *, method="GET", payload=None, authorization=None, cookie=None):
+def request(origin, path, expected, *, method="GET", payload=None, authorization=None):
     headers = {"User-Agent": "BulutLink-Demo/1.0"}
     body = None
     if payload is not None:
@@ -31,8 +29,6 @@ def request(origin, path, expected, *, method="GET", payload=None, authorization
         headers["Content-Type"] = "application/json"
     if authorization:
         headers["Authorization"] = authorization
-    if cookie:
-        headers["Cookie"] = cookie
     req = Request(origin + path, data=body, headers=headers, method=method)
     try:
         response = build_opener(NoRedirect()).open(req, timeout=90)
@@ -58,112 +54,92 @@ def origin_url(value):
     return value.rstrip("/")
 
 
-def verify(args):
-    origin = args.url
-    admin_origin = args.admin_url or origin
-    authorization = None
-    invite_cookie = None
-    if args.mode != "Local" or args.invite:
-        admin_url = urlsplit(admin_origin)
-        if admin_url.scheme != "https" and admin_url.hostname not in LOOPBACK_HOSTS:
-            raise ValueError("Davet anahtarı ve yönetim parolası için HTTPS ya da yerel SSH tüneli kullanın.")
-        request(admin_origin, "/", 404)
-        invite_token = getpass("BulutLink davet anahtarı: ")
-        headers, _ = request(
-            admin_origin, "/api/invite", 204, method="POST", authorization=f"Bearer {invite_token}"
-        )
-        cookie = SimpleCookie(headers["Set-Cookie"])
-        invite_cookie = cookie["bulutlink_invite"].OutputString(attrs=[])
-    if args.mode != "Local":
-        password = getpass("BulutLink yönetim parolası: ")
-        authorization = "Basic " + base64.b64encode(f"bulutlink:{password}".encode()).decode()
+def example_link(origin):
+    _, content = request(origin, "/api/welcome", 200)
+    welcome = json.loads(content)
+    if not welcome["example"]:
+        raise ValueError("Örnek link yok. Panelden 'ankara' koduyla yeni bir link oluşturun.")
+    return welcome["cloud_provider"], welcome["example"]
 
+
+def verify_public(origin, mode):
+    """Everything a visitor can do without a password."""
     _, content = request(origin, "/api/ready", 200)
-    readiness = json.loads(content)
-    if readiness != {"status": "ok", "deployment_mode": args.mode}:
-        raise ValueError(f"Beklenen ortam {args.mode}, gelen yanıt {readiness}")
+    ready = json.loads(content)
+    if ready != {"status": "ok", "deployment_mode": mode}:
+        raise ValueError(f"Beklenen ortam {mode}, gelen yanıt {ready}")
+    request(origin, "/", 200)
+    if mode != "Local":
+        request(origin, "/panel", 401)
 
-    admin = {"authorization": authorization, "cookie": invite_cookie}
-    if authorization:
-        request(admin_origin, "/api/health", 401, cookie=invite_cookie)
-    _, content = request(admin_origin, "/api/health", 200, **admin)
-    health = json.loads(content)
-    if args.mode != "Local" and health["database_engine"] != "PostgreSQL":
-        raise ValueError("Bulut demosu için PostgreSQL yanıtı bekleniyor.")
-    request(admin_origin, "/", 200, **admin)
-
-    alias = f"ymh437-{secrets.token_hex(5)}"
-    path = f"/api/links/{alias}"
-    _, content = request(
-        admin_origin,
-        "/api/links",
-        201,
-        method="POST",
-        payload={"original_url": TARGET_URL, "custom_alias": alias, "title": "YMH437 BulutLink demosu"},
-        **admin,
-    )
-    completed = False
-    try:
-        link = json.loads(content)
-        short_path = f"/{alias}"
-        qr_path = f"/qr/{alias}.png"
-        if link["short_url"] != origin + short_path or link["qr_url"] != origin + qr_path:
-            raise ValueError("API'nin ürettiği kısa link ve QR adresi genel erişim adresiyle eşleşmiyor.")
-        demo_origin = admin_origin if invite_cookie else origin
-        if invite_cookie:
-            request(origin, qr_path, 404)
-            request(origin, short_path, 404)
-        headers, png = request(demo_origin, qr_path, 200, cookie=invite_cookie)
-        if headers.get_content_type() != "image/png" or not png.startswith(PNG_SIGNATURE):
-            raise ValueError("QR ucu geçerli bir PNG yanıtı vermedi.")
-        headers, _ = request(demo_origin, short_path, 302, cookie=invite_cookie)
-        if headers.get("Location") != TARGET_URL:
-            raise ValueError("Yönlendirme yanlış hedefe gidiyor.")
-        _, content = request(admin_origin, path, 200, **admin)
-        analytics = json.loads(content)
-        if analytics["total_clicks"] < 1 or analytics["link"]["click_count"] != analytics["total_clicks"]:
-            raise ValueError("Yönlendirme tıklama analitiğinde görülmedi.")
-        completed = True
-    finally:
-        if not completed or not args.keep:
-            try:
-                request(admin_origin, path, 204, method="DELETE", **admin)
-            except (URLError, ValueError) as error:
-                if completed:
-                    raise
-                print(f"Deneme bağlantısı temizlenemedi: {error}", file=sys.stderr)
+    provider, example = example_link(origin)
+    short_path = f"/{example['short_code']}"
+    qr_path = f"/qr{short_path}.png"
+    if example["short_url"] != origin + short_path:
+        raise ValueError(f"Kısa link {example['short_url']} bu adresi göstermiyor.")
+    headers, png = request(origin, qr_path, 200)
+    if headers.get_content_type() != "image/png" or not png.startswith(PNG_SIGNATURE):
+        raise ValueError("QR ucu geçerli bir PNG yanıtı vermedi.")
+    headers, _ = request(origin, short_path, 302)
+    if headers.get("Location") != example["original_url"]:
+        raise ValueError("Yönlendirme yanlış hedefe gidiyor.")
+    _, after = example_link(origin)
+    if after["click_count"] <= example["click_count"]:
+        raise ValueError("Yönlendirme tıklama sayacında görülmedi.")
 
     return {
-        "verified_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "public_url": origin,
-        "deployment_mode": readiness["deployment_mode"],
-        "cloud_provider": health["cloud_provider"],
-        "instance_spec": health["instance_spec"],
-        "python_version": health["python_version"],
-        "database_engine": health["database_engine"],
-        "storage_dir": health["storage_dir"],
+        "cloud_provider": provider,
+        "demo_url": example["short_url"],
         "observed": {
-            "GET /api/ready": {"status_code": 200, "body": readiness},
-            "POST /api/links": {"status_code": 201, "short_url": origin + short_path},
+            "GET /api/ready": {"status_code": 200, "body": ready},
             f"GET {qr_path}": {"status_code": 200, "content_type": "image/png", "bytes": len(png)},
-            f"GET {short_path}": {"status_code": 302, "location": TARGET_URL},
-            f"GET {path}": {"status_code": 200, "total_clicks": analytics["total_clicks"]},
+            f"GET {short_path}": {"status_code": 302, "location": example["original_url"]},
+            "click_count": {"before": example["click_count"], "after": after["click_count"]},
         },
-        "demo_requires_invite": bool(invite_cookie),
-        "public_demo_url": origin + short_path if args.keep else None,
     }
+
+
+def verify_admin(origin, mode):
+    """Create, use and delete a temporary link through the password-protected API."""
+    if urlsplit(origin).scheme != "https" and urlsplit(origin).hostname not in LOOPBACK_HOSTS:
+        raise ValueError("Yönetim parolası yalnızca HTTPS adresine gönderilir.")
+    password = getpass("BulutLink yönetim parolası: ")
+    admin = {"authorization": "Basic " + base64.b64encode(f"bulutlink:{password}".encode()).decode()}
+
+    _, content = request(origin, "/api/health", 200, **admin)
+    health = json.loads(content)
+    if mode != "Local" and health["database_engine"] != "PostgreSQL":
+        raise ValueError("Bulut demosu için PostgreSQL yanıtı bekleniyor.")
+    alias = f"ymh437-{secrets.token_hex(5)}"
+    path = f"/api/links/{alias}"
+    payload = {"original_url": TARGET_URL, "custom_alias": alias, "title": "YMH437 BulutLink denemesi"}
+    request(origin, "/api/links", 201, method="POST", payload=payload, **admin)
+    try:
+        request(origin, f"/{alias}", 302)
+        _, content = request(origin, path, 200, **admin)
+        if json.loads(content)["total_clicks"] != 1:
+            raise ValueError("Yönlendirme tıklama analitiğinde görülmedi.")
+    finally:
+        request(origin, path, 204, method="DELETE", **admin)
+    return {key: health[key] for key in ("instance_spec", "python_version", "database_engine", "storage_dir")}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", type=origin_url, help="Uygulamanın genel erişim adresi")
     parser.add_argument("--mode", required=True, choices=("Local", "IaaS", "PaaS"))
-    parser.add_argument("--admin-url", type=origin_url, help="Gerekirse yerel SSH tüneli adresi")
-    parser.add_argument("--invite", action="store_true", help="Yerel kurulumda davet korumasını kullan")
-    parser.add_argument("--keep", action="store_true", help="Sunumda kullanılacak örnek bağlantıyı sakla")
+    parser.add_argument("--admin", action="store_true", help="Parolalı paneli de dene (parolayı sorar)")
     args = parser.parse_args()
     try:
-        print(json.dumps(verify(args), indent=2, ensure_ascii=False))
+        evidence = {
+            "verified_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "public_url": args.url,
+            "deployment_mode": args.mode,
+            **verify_public(args.url, args.mode),
+        }
+        if args.admin:
+            evidence["admin"] = verify_admin(args.url, args.mode)
+        print(json.dumps(evidence, indent=2, ensure_ascii=False))
     except (OSError, KeyError, URLError, ValueError) as error:
         parser.exit(1, f"Doğrulama başarısız: {error}\n")
 

@@ -26,6 +26,12 @@ class ShortURLResponse(BaseModel):
     created_at: datetime
 
 
+class WelcomeResponse(BaseModel):
+    deployment_mode: str
+    cloud_provider: str
+    example: ShortURLResponse | None
+
+
 class ClickEventResponse(BaseModel):
     id: int
     clicked_at: datetime
