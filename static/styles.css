@@ -637,8 +637,10 @@ input:focus {
 }
 
 .bar-fill {
+  flex: none;
   width: 100%;
   max-width: 26px;
+  height: calc((100% - 42px) * var(--share)); /* 42px: üstteki sayı ve alttaki tarih */
   min-height: 2px;
   background: var(--ink);
   border-radius: 2px 2px 0 0;
@@ -720,6 +722,7 @@ input:focus {
 }
 
 .sign {
+  position: relative;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -728,7 +731,15 @@ input:focus {
   border-radius: 20px;
   background: var(--sign-bg);
   color: var(--sign-ink);
-  box-shadow: inset 0 0 0 9px var(--sign-bg), inset 0 0 0 13px var(--sign-ink);
+}
+
+.sign::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 4px solid;
+  border-radius: 12px;
+  pointer-events: none;
 }
 
 .sign-iaas {

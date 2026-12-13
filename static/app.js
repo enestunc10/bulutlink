@@ -251,12 +251,12 @@ async function openAnalytics(shortCode) {
     const maxClicks = Math.max(1, ...data.daily_clicks.map((d) => d.clicks));
     els.dailyChart.innerHTML = data.daily_clicks
       .map((d) => {
-        const pct = Math.max(6, Math.round((d.clicks / maxClicks) * 100));
+        const share = d.clicks / maxClicks;
         const label = d.date.slice(5); // MM-DD
         return `
           <div class="bar-col">
             <span class="bar-val">${d.clicks}</span>
-            <div class="bar-fill" style="height:${d.clicks === 0 ? 4 : pct}%"></div>
+            <div class="bar-fill" style="--share:${share}"></div>
             <span class="bar-date">${label}</span>
           </div>
         `;
