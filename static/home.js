@@ -42,7 +42,8 @@ function render(data) {
   els.missing.classList.toggle("hidden", Boolean(example));
   if (!example) return;
 
-  if (els.qr.src !== example.qr_url) els.qr.src = example.qr_url;
+  const qrPath = `/qr/${example.short_code}.png`;
+  if (els.qr.getAttribute("src") !== qrPath) els.qr.src = qrPath;
   els.link.href = example.short_url;
   els.link.textContent = `/${example.short_code}`;
   els.target.textContent = example.original_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
