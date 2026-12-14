@@ -102,7 +102,7 @@ Uygulamanın adresi `https://APP_NAME.azurewebsites.net` olur. Betik sırasıyla
 
 1. Yönetilen PostgreSQL sunucusunu ve veritabanını açar. Kurulum, yama ve yedekleme Azure'dadır.
 2. Python 3.12 ortamı hazır gelen bir web uygulaması oluşturur. HTTPS adresi ve sertifikası da hazırdır.
-3. Veritabanını yalnızca bu uygulamanın IP adreslerine açar. En uzun süren adım budur.
+3. Veritabanını yalnızca uygulamanın çalıştığı App Service biriminin IP adreslerine açar. En uzun süren adım budur. Bu adresleri başka uygulamalar da paylaşabilir, asıl koruma rastgele üretilen parola ve şifreli bağlantıdır.
 4. Uygulama ayarlarını girer, yönetim parolasını üretir.
 5. Bu deponun adresini verir. Platform kodu GitHub'dan alır ve `requirements.txt` paketlerini kurar.
 6. Uygulamayı başlatır.
