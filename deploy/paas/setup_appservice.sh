@@ -34,8 +34,10 @@ az appservice plan create --resource-group "$GROUP" --name "$APP_NAME-plan" --lo
 app create --plan "$APP_NAME-plan" --runtime "PYTHON:3.12" --https-only true --output none
 app update --client-affinity-enabled false --output none  # Tek örnek var, platformun oturum çerezi gereksiz
 
-# --- 3. Veritabanını yalnızca bu uygulamanın çıkış IP'lerine aç ---
-# possibleOutboundIpAddresses: outboundIpAddresses eksik liste verebiliyor, uygulama veritabanına ulaşamıyor.
+# --- 3. Veritabanını yalnızca uygulamanın App Service biriminin çıkış IP'lerine aç ---
+# Bu IP'leri aynı birimdeki başka uygulamalar da paylaşır, asıl koruma rastgele parola ve TLS'tir.
+# Özel ağ bağlantısı (VNet) F1 planında yoktur. outboundIpAddresses eksik liste verebildiği için
+# possibleOutboundIpAddresses kullanılır.
 number=0
 for ip in $(app show --query possibleOutboundIpAddresses --output tsv | tr -d '\r' | tr ',' ' '); do
   number=$((number + 1))
