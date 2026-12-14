@@ -102,8 +102,12 @@ Uygulamanın adresi `https://APP_NAME.azurewebsites.net` olur. Betik sırasıyla
 
 1. Yönetilen PostgreSQL sunucusunu ve veritabanını açar. Kurulum, yama ve yedekleme Azure'dadır.
 2. Python 3.12 ortamı hazır gelen bir web uygulaması oluşturur. HTTPS adresi ve sertifikası da hazırdır.
-3. Uygulama ayarlarını girer, yönetim parolasını üretir.
-4. Bu deponun adresini verir. Platform kodu GitHub'dan alır, `requirements.txt` paketlerini kurar ve uygulamayı başlatır.
+3. Veritabanını yalnızca bu uygulamanın IP adreslerine açar. En uzun süren adım budur.
+4. Uygulama ayarlarını girer, yönetim parolasını üretir.
+5. Bu deponun adresini verir. Platform kodu GitHub'dan alır ve `requirements.txt` paketlerini kurar.
+6. Uygulamayı başlatır.
+
+Yarıda kalırsa yeniden çalıştırılabilir. Kota ya da kapasite hatası alırsanız `APP_LOCATION` ve `DB_LOCATION` ile başka bir bölge deneyin. Öğrenci aboneliğinde her bölge her hizmete açık değildir.
 
 Parola Azure Portal'da uygulamanın **Environment variables** ekranındaki `ADMIN_PASSWORD` değeridir. QR dosyaları platformun kalıcı `/home` klasöründe durur. Kod değiştiğinde:
 
@@ -111,7 +115,9 @@ Parola Azure Portal'da uygulamanın **Environment variables** ekranındaki `ADMI
 az webapp deployment source sync --resource-group bulutlink-paas-rg --name bulutlink
 ```
 
-Ücretsiz F1 planı 20 dakika istek almayan uygulamayı uyutur, ilk istekte uyanması bir dakikayı bulabilir. Sunumdan sonra `az group delete --name bulutlink-paas-rg` komutu uygulamayı ve veritabanını birlikte siler.
+Ücretsiz F1 planı 20 dakika istek almayan uygulamayı uyutur ve günde 60 dakika işlemci süresi verir. Süre dolarsa site ertesi güne kadar 403 döndürür. `APP_SKU=B1` ile (ayda yaklaşık 13 $) bu iki sınır kalkar. [App Service kotaları](https://learn.microsoft.com/azure/app-service/web-sites-monitor)
+
+Sunumdan sonra `az group delete --name bulutlink-paas-rg` komutu uygulamayı ve veritabanını birlikte siler.
 
 ## Sunumdan önce kontrol
 
