@@ -2,8 +2,7 @@
 
 YMH437 Bulut Bilişim, 2026–2027 güz dönemi. BulutLink bir URL'yi kısaltır, paylaşılabilir bir QR kodu üretir ve yönlendirme tıklamalarını sayar. Aynı FastAPI uygulaması Azure'da iki modelle yayımlanır: IaaS için sanal sunucu, PaaS için App Service.
 
-- IaaS: https://bulutlink.austriaeast.cloudapp.azure.com
-- PaaS: https://bulutlink.azurewebsites.net
+Canlı ortamlar sunumdan sonra, 22 Aralık 2026'da kapatıldı. Aşağıdaki adımlarla ikisi de yeniden kurulabilir.
 
 | Adres | Kim açabilir | Ne yapar |
 |---|---|---|
@@ -124,8 +123,8 @@ Sunumdan sonra `az group delete --name bulutlink-paas-rg` komutu uygulamayı ve 
 Parola istemeden iki ortamın da çalıştığını doğrular, uyuyan PaaS uygulamasını da uyandırır.
 
 ```powershell
-python deploy/verify_demo.py https://bulutlink.austriaeast.cloudapp.azure.com --mode IaaS
-python deploy/verify_demo.py https://bulutlink.azurewebsites.net --mode PaaS
+python deploy/verify_demo.py https://DNS_ADI.BOLGE.cloudapp.azure.com --mode IaaS
+python deploy/verify_demo.py https://APP_NAME.azurewebsites.net --mode PaaS
 ```
 
 Betik hazırlık yanıtını, QR görselini, `302` yönlendirmesini ve tıklama sayısının arttığını denetler. Paneli de denemek için `--admin` ekleyin, parolayı sorar.
